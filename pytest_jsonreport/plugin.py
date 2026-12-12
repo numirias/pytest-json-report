@@ -27,7 +27,7 @@ class JSONReportBase:
         if not hasattr(config, '_json_report'):
             self._config._json_report = self
         # If the user sets --tb=no, always omit the traceback from the report
-        if self._config.option.tbstyle == 'no' and \
+        if self._config.getoption('tbstyle', default=None) == 'no' and \
            not self._must_omit('traceback'):
             self._config.option.json_report_omit.append('traceback')
 
@@ -194,8 +194,10 @@ class JSONReport(JSONReportBase):
 
         # Update total test outcome, if necessary. The total outcome can be
         # different from the outcome of the setup/call/teardown stage.
-        outcome = self._config.hook.pytest_report_teststatus(
-            report=report, config=self._config)[0]
+        status = self._config.hook.pytest_report_teststatus(
+            report=report, config=self._config)
+        # With -p no:terminal there may be no hook providing a category.
+        outcome = report.outcome if status is None else status[0]
         if outcome not in ['passed', '']:
             json_testitem['outcome'] = outcome
         json_testitem[report.when] = \
