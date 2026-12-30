@@ -628,3 +628,71 @@ def test_bug_75(make_json, num_processes):
     assert data['exitcode'] == 1
     assert data['summary']['passed'] == 9
     assert data['summary']['failed'] == 1
+
+
+def test_bug_96(testdir):
+    """#96: Do not call pytest_report_teststatus twice for each test stage."""
+    calls_path = testdir.tmpdir / 'calls.txt'
+    testdir.makeconftest('''
+        def pytest_report_teststatus(report, config):
+            if report.when in ('setup', 'call', 'teardown'):
+                with open(%r, 'a') as f:
+                    f.write('%%s:%%s\\n' %% (report.when, report.outcome))
+            if report.when == 'call' and report.outcome == 'failed':
+                return 'custom_fail', 'C', 'CUSTOM_FAIL'
+    ''' % str(calls_path))
+    testdir.makepyfile('''
+        def test_pass():
+            assert True
+
+        def test_fail():
+            assert False
+    ''')
+    res = testdir.runpytest('--json-report')
+    assert res.ret == 1
+    assert calls_path.read().splitlines() == [
+        'setup:passed',
+        'call:passed',
+        'teardown:passed',
+        'setup:passed',
+        'call:failed',
+        'teardown:passed',
+    ]
+    import json
+    with open(str(testdir.tmpdir / '.report.json')) as f:
+        data = json.load(f)
+    outcomes = {t['nodeid'].split('::')[-1]: t['outcome'] for t in data['tests']}
+    assert outcomes == {'test_pass': 'passed', 'test_fail': 'custom_fail'}
+
+
+def test_bug_96_uncached_fallback():
+    """#96: Call pytest_report_teststatus once when not cached for a report."""
+    from types import SimpleNamespace
+    from _pytest.reports import TestReport
+
+    calls = []
+
+    class FakeHook:
+        def pytest_report_teststatus(self, report, config):
+            calls.append((report.when, report.outcome))
+            return 'custom_fail', 'C', 'CUSTOM_FAIL'
+
+        def pytest_json_runtest_stage(self, report):
+            return {'outcome': report.outcome}
+
+    config = SimpleNamespace(
+        hook=FakeHook(),
+        option=SimpleNamespace(json_report_omit=[]),
+    )
+    plugin = JSONReport(config)
+    report = TestReport(
+        nodeid='test_demo.py::test_fail',
+        location=('test_demo.py', 1, 'test_fail'),
+        keywords={},
+        outcome='failed',
+        longrepr=None,
+        when='call',
+    )
+    plugin.pytest_runtest_logreport(report)
+    assert calls == [('call', 'failed')]
+    assert plugin._json_tests['test_demo.py::test_fail']['outcome'] == 'custom_fail'
