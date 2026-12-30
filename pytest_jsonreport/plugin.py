@@ -6,6 +6,7 @@ import logging
 import os
 import time
 import warnings
+import weakref
 
 import pytest
 import _pytest.hookspec
@@ -124,6 +125,7 @@ class JSONReport(JSONReportBase):
         self._terminal_summary = ''
         # Min verbosity required to print to terminal
         self._terminal_min_verbosity = 0
+        self._teststatus = weakref.WeakKeyDictionary()
         self.report = None
 
     def pytest_sessionstart(self, session):
@@ -163,6 +165,12 @@ class JSONReport(JSONReportBase):
             except AttributeError:
                 pass
 
+    @pytest.hookimpl(hookwrapper=True)
+    def pytest_report_teststatus(self, report):
+        outcome = yield
+        self._teststatus[report] = outcome.get_result()
+
+    @pytest.hookimpl(trylast=True)
     def pytest_runtest_logreport(self, report):
         # The `_json_report_extra` attr may have been lost, e.g. when the
         # original report object got replaced due to a crashed xdist worker (#75)
@@ -194,8 +202,15 @@ class JSONReport(JSONReportBase):
 
         # Update total test outcome, if necessary. The total outcome can be
         # different from the outcome of the setup/call/teardown stage.
-        outcome = self._config.hook.pytest_report_teststatus(
-            report=report, config=self._config)[0]
+        # Reuse the result cached by `pytest_report_teststatus` when another
+        # plugin (e.g. pytest's terminal reporter) already invoked it for this
+        # report, avoiding duplicate hook calls.
+        status = self._teststatus.pop(report, None)
+        if status is None:
+            status = self._config.hook.pytest_report_teststatus(
+                report=report, config=self._config)
+            self._teststatus.pop(report, None)
+        outcome = status[0]
         if outcome not in ['passed', '']:
             json_testitem['outcome'] = outcome
         json_testitem[report.when] = \
