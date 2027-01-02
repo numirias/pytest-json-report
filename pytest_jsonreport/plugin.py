@@ -9,6 +9,7 @@ import warnings
 
 import pytest
 import _pytest.hookspec
+from _pytest.junitxml import LogXML
 
 from . import serialize
 
@@ -232,6 +233,15 @@ class JSONReport(JSONReportBase):
             summary=serialize.make_summary(self._json_tests, **summary_data),
         )
         if not self._config.option.json_report_summary:
+            # The JUnit plugin only records suite properties with --junit-xml.
+            properties = [
+                {name: value}
+                for plugin in session.config.pluginmanager.get_plugins()
+                if isinstance(plugin, LogXML)
+                for name, value in getattr(plugin, 'global_properties', ())
+            ]
+            if properties:
+                json_report['testsuite_properties'] = properties
             if self._json_collectors:
                 json_report['collectors'] = self._json_collectors
             json_report['tests'] = list(self._json_tests.values())

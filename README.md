@@ -174,6 +174,7 @@ The JSON report contains metadata of the session, a summary, collectors, tests a
 | `exitcode` | Process exit code as listed [in the pytest docs](https://docs.pytest.org/en/latest/usage.html#possible-exit-codes). The exit code is a quick way to tell if any tests failed, an internal error occurred, etc. |
 | `root` | Absolute root path from which the session was started. |
 | `environment` | [Environment](#environment) entry. |
+| `testsuite_properties` | Suite properties from `record_testsuite_property` when JUnit XML is enabled. Each entry is a single name/value pair with the JUnit string value. Omitted for summary reports and empty property lists. |
 | `summary` | [Summary](#summary) entry. |
 | `collectors` | [Collectors](#collectors) entry. (absent if `--json-report-summary` or if no collectors)  |
 | `tests` | [Tests](#tests) entry. (absent if `--json-report-summary`)  |
