@@ -278,6 +278,26 @@ def test_report_streams(tests):
     assert 'stderr' not in tests['pass']['call']
 
 
+@pytest.mark.parametrize('num_processes', [0], indirect=True)
+@pytest.mark.parametrize('mode', ['junit', 'json_only', 'summary'])
+def test_record_testsuite_property(make_json, mode):
+    # record_testsuite_property does not support xdist.
+    args = ['--json-report']
+    if mode != 'json_only':
+        args.append('--junit-xml=junit.xml')
+    if mode == 'summary':
+        args.append('--json-report-summary')
+    data = make_json("""
+        def test_ok(record_testsuite_property):
+            record_testsuite_property('run', 'abc')
+            record_testsuite_property('run', 42)
+    """, args=args)
+    if mode == 'junit':
+        assert data['testsuite_properties'] == [{'run': 'abc'}, {'run': '42'}]
+    else:
+        assert 'testsuite_properties' not in data
+
+
 def test_record_property(make_json, num_processes):
     data = make_json("""
         def test_record_property(record_property):
